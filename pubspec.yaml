@@ -1,6 +1,6 @@
 name: twilio_video
 description: "Flutter plugin for Twilio Programmable Video rooms, camera/microphone tracks, data tracks, and video rendering across Android, iOS, and Web."
-version: 0.1.0-dev.1
+version: 0.1.0
 repository: https://github.com/pranav50102/twilio_video
 issue_tracker: https://github.com/pranav50102/twilio_video/issues
 

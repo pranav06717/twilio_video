@@ -2,7 +2,7 @@
 
 A Flutter plugin for Twilio Programmable Video rooms, audio/video tracks, and native/web video rendering.
 
-> **Pre-release (`0.1.0-dev.1`):** iOS support (`TwilioVideo ~> 5.11.3`) is currently in **pre-release**.
+> **Note:** iOS support (`TwilioVideo ~> 5.11.3`) is currently in **pre-release**.
 
 ## Platform Support & Requirements
 
