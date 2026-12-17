@@ -4,14 +4,14 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'twilio_video'
-  s.version          = '0.1.0'
+  s.version          = '0.1.1'
   s.summary          = 'Flutter plugin for Twilio Programmable Video.'
   s.description      = <<-DESC
 A Flutter plugin for Twilio Programmable Video supporting Android, iOS, and Web.
                        DESC
-  s.homepage         = 'https://github.com/pranav50102/twilio_video'
+  s.homepage         = 'https://github.com/pranav06717/twilio_video'
   s.license          = { :file => '../LICENSE' }
-  s.author           = { 'pranav50102' => 'pranavchelluboyina@gmail.com' }
+  s.author           = { 'pranav06717' => 'pranavchelluboyina@gmail.com' }
   s.source           = { :path => '.' }
   s.source_files = 'twilio_video/Sources/twilio_video/**/*'
   s.dependency 'Flutter'
