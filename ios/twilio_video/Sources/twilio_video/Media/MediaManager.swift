@@ -11,6 +11,8 @@ class MediaManager: NSObject {
     private var frontCameraDevice: AVCaptureDevice?
     private var backCameraDevice: AVCaptureDevice?
     private var currentCameraDevice: AVCaptureDevice?
+    private var pendingAudioEnabled: Bool = true
+    private var pendingVideoEnabled: Bool = true
 
     override init() {
         super.init()
@@ -25,12 +27,13 @@ class MediaManager: NSObject {
 
     func createLocalAudioTrack() -> LocalAudioTrack? {
         if localAudioTrack == nil {
-            localAudioTrack = LocalAudioTrack(options: nil, enabled: true, name: "microphone")
+            localAudioTrack = LocalAudioTrack(options: nil, enabled: pendingAudioEnabled, name: "microphone")
         }
         return localAudioTrack
     }
 
     func setAudioEnabled(_ enabled: Bool) {
+        pendingAudioEnabled = enabled
         localAudioTrack?.isEnabled = enabled
     }
 
@@ -58,7 +61,7 @@ class MediaManager: NSObject {
         }
 
         cameraSource = camera
-        guard let videoTrack = LocalVideoTrack(source: camera, enabled: true, name: "camera") else {
+        guard let videoTrack = LocalVideoTrack(source: camera, enabled: pendingVideoEnabled, name: "camera") else {
             print("TwilioMediaManager: Failed to initialize LocalVideoTrack")
             return nil
         }
@@ -76,22 +79,29 @@ class MediaManager: NSObject {
     }
 
     func setVideoEnabled(_ enabled: Bool) {
+        pendingVideoEnabled = enabled
         localVideoTrack?.isEnabled = enabled
     }
 
     func switchCamera(completion: @escaping (Bool, Bool) -> Void) {
         guard let camera = cameraSource else {
+            print("TwilioMediaManager: switchCamera failed - no active camera source (e.g., Simulator or video disabled)")
             completion(false, false)
             return
         }
 
         let newDevice: AVCaptureDevice? = (currentCameraDevice?.position == .front) ? backCameraDevice : frontCameraDevice
         guard let targetDevice = newDevice else {
+            print("TwilioMediaManager: switchCamera failed - no alternate camera device available")
             completion(false, false)
             return
         }
 
-        camera.selectCaptureDevice(targetDevice) { captureDevice, videoFormat, error in
+        camera.selectCaptureDevice(targetDevice) { [weak self] captureDevice, videoFormat, error in
+            guard let self = self else {
+                completion(false, false)
+                return
+            }
             if let error = error {
                 print("TwilioMediaManager: Failed to switch camera: \(error.localizedDescription)")
                 completion(false, false)
@@ -129,6 +139,8 @@ class MediaManager: NSObject {
         localAudioTrack = nil
         localDataTrack = nil
         currentCameraDevice = nil
+        pendingAudioEnabled = true
+        pendingVideoEnabled = true
     }
 }
 

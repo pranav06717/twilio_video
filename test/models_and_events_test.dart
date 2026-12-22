@@ -179,5 +179,25 @@ void main() {
       expect(msgEv.message, 'Hello from Twilio!');
       expect(msgEv.participantSid, 'PA_456');
     });
+
+    test('Track publication failed event parsing', () {
+      final pubFailEv = TwilioEvent.fromMap({
+        'event': 'trackPublicationFailed',
+        'data': {
+          'participantSid': 'PA_loc',
+          'trackName': 'camera',
+          'trackType': 'video',
+          'code': 53405,
+          'message': 'Publish failed',
+        },
+      });
+      expect(pubFailEv, isA<TrackPublicationFailedEvent>());
+      final ev = pubFailEv as TrackPublicationFailedEvent;
+      expect(ev.participantSid, 'PA_loc');
+      expect(ev.trackName, 'camera');
+      expect(ev.trackType, 'video');
+      expect(ev.code, 53405);
+      expect(ev.message, 'Publish failed');
+    });
   });
 }

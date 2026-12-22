@@ -36,9 +36,10 @@ void main() {
             case 'disconnect':
             case 'setAudioEnabled':
             case 'setVideoEnabled':
-            case 'publishData':
             case 'dispose':
               return null;
+            case 'publishData':
+              return true;
             case 'switchCamera':
               return true;
             default:
@@ -85,5 +86,30 @@ void main() {
     final res = await platform.switchCamera();
     expect(res, true);
     expect(log.last.method, 'switchCamera');
+  });
+
+  test('publishData succeeds when native returns true', () async {
+    await platform.publishData('hello');
+    expect(log.last.method, 'publishData');
+    expect(log.last.arguments['message'], 'hello');
+  });
+
+  test('publishData throws PlatformException when native returns false', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+          log.add(methodCall);
+          return false;
+        });
+
+    expect(
+      () => platform.publishData('hello'),
+      throwsA(
+        isA<PlatformException>().having(
+          (e) => e.code,
+          'code',
+          'PUBLISH_DATA_FAILED',
+        ),
+      ),
+    );
   });
 }

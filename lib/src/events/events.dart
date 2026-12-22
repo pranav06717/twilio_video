@@ -80,6 +80,14 @@ abstract class TwilioEvent {
           code: data['code'] as int? ?? -1,
           message: data['message'] as String? ?? '',
         );
+      case 'trackPublicationFailed':
+        return TrackPublicationFailedEvent(
+          participantSid: data['participantSid'] as String? ?? '',
+          trackName: data['trackName'] as String? ?? '',
+          trackType: data['trackType'] as String? ?? '',
+          code: data['code'] as int? ?? -1,
+          message: data['message'] as String? ?? '',
+        );
 
       case 'trackEnabled':
         return TrackEnabledEvent(
@@ -235,6 +243,21 @@ class TrackSubscriptionFailedEvent extends TwilioEvent {
   const TrackSubscriptionFailedEvent({
     required this.participantSid,
     required this.trackSid,
+    required this.code,
+    required this.message,
+  });
+}
+
+class TrackPublicationFailedEvent extends TwilioEvent {
+  final String participantSid;
+  final String trackName;
+  final String trackType;
+  final int code;
+  final String message;
+  const TrackPublicationFailedEvent({
+    required this.participantSid,
+    required this.trackName,
+    required this.trackType,
     required this.code,
     required this.message,
   });

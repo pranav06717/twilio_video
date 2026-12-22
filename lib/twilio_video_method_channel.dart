@@ -80,7 +80,15 @@ class MethodChannelTwilioVideo extends TwilioVideoPlatform {
 
   @override
   Future<void> publishData(String message) async {
-    await methodChannel.invokeMethod<void>('publishData', {'message': message});
+    final success = await methodChannel.invokeMethod<bool>('publishData', {
+      'message': message,
+    });
+    if (success != true) {
+      throw PlatformException(
+        code: 'PUBLISH_DATA_FAILED',
+        message: 'Failed to publish data: local data track is not available',
+      );
+    }
   }
 
   @override

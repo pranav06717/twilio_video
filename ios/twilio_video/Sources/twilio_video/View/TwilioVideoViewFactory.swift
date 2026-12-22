@@ -32,7 +32,9 @@ class TwilioVideoViewFactory: NSObject, FlutterPlatformViewFactory {
 class TwilioVideoPlatformView: NSObject, FlutterPlatformView {
     private let videoView: VideoView
     private let roomManager: RoomManager
+    private let targetTrackSid: String?
     private var boundTrack: VideoTrack?
+    private var observerId: UUID?
 
     init(
         frame: CGRect,
@@ -42,29 +44,40 @@ class TwilioVideoPlatformView: NSObject, FlutterPlatformView {
     ) {
         self.roomManager = roomManager
         self.videoView = VideoView(frame: frame)
-        super.init()
 
         let trackSid = args?["trackSid"] as? String
         let isLocal = args?["isLocal"] as? Bool ?? false
         let mirror = args?["mirror"] as? Bool ?? false
         let scaleTypeStr = args?["scaleType"] as? String ?? "fill"
 
+        self.targetTrackSid = isLocal ? "local" : trackSid
+        super.init()
+
         videoView.shouldMirror = mirror
         videoView.contentMode = (scaleTypeStr.lowercased() == "fit") ? .scaleAspectFit : .scaleAspectFill
         videoView.clipsToBounds = true
 
-        let targetTrackSid = isLocal ? "local" : trackSid
-        bindToTrack(targetTrackSid)
+        observerId = roomManager.addTrackObserver(trackSid: targetTrackSid) { [weak self] track in
+            self?.updateBoundTrack(track)
+        }
     }
 
-    private func bindToTrack(_ trackSid: String?) {
-        guard let track = roomManager.getVideoTrack(trackSid: trackSid) else {
-            print("TwilioVideoPlatformView: VideoTrack not found for \(trackSid ?? "nil")")
+    private func updateBoundTrack(_ track: VideoTrack?) {
+        if let current = boundTrack, let next = track, current === next {
             return
         }
-        boundTrack = track
-        track.addRenderer(videoView)
-        print("TwilioVideoPlatformView: Attached VideoView to track \(trackSid ?? "local")")
+        if boundTrack == nil && track == nil {
+            return
+        }
+        if let oldTrack = boundTrack {
+            oldTrack.removeRenderer(videoView)
+            boundTrack = nil
+        }
+        if let newTrack = track {
+            boundTrack = newTrack
+            newTrack.addRenderer(videoView)
+            print("TwilioVideoPlatformView: Attached VideoView to track \(targetTrackSid ?? "local")")
+        }
     }
 
     func view() -> UIView {
@@ -72,6 +85,10 @@ class TwilioVideoPlatformView: NSObject, FlutterPlatformView {
     }
 
     deinit {
+        if let id = observerId {
+            roomManager.removeTrackObserver(trackSid: targetTrackSid, id: id)
+            observerId = nil
+        }
         if let track = boundTrack {
             track.removeRenderer(videoView)
             boundTrack = nil

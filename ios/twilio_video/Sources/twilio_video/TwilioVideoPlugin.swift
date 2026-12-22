@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import AVFoundation
+import AVFAudio
 
 public class TwilioVideoPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     private var methodChannel: FlutterMethodChannel?
@@ -106,9 +107,16 @@ public class TwilioVideoPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         }
 
         group.enter()
-        AVAudioSession.sharedInstance().requestRecordPermission { granted in
-            micGranted = granted
-            group.leave()
+        if #available(iOS 17.0, *) {
+            AVAudioApplication.requestRecordPermission { granted in
+                micGranted = granted
+                group.leave()
+            }
+        } else {
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                micGranted = granted
+                group.leave()
+            }
         }
 
         group.notify(queue: .main) {

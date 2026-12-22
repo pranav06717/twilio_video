@@ -1,3 +1,12 @@
+## 0.1.2
+
+* Updated iOS microphone permission request to use `AVAudioApplication.requestRecordPermission` on iOS 17+ with fallback to `AVAudioSession` on iOS 15–16.
+* Added dynamic video track observer binding in `RoomManager` and `TwilioVideoPlatformView` so views mounted before track creation/subscription attach automatically and detach cleanly on unpublish/disconnect.
+* Fixed incoming `dataTrackMessage` events on iOS to preserve `participantSid` and publication `trackSid` using cached metadata.
+* Applied `audioCodecs` and `videoCodecs` preferences from `TwilioConnectOptions` to iOS `ConnectOptions`.
+* Emitted `trackPublicationFailed` (`TrackPublicationFailedEvent`) instead of `trackSubscriptionFailed` for local track publish failures on iOS.
+* Persisted pre-`connect` `setAudioEnabled`/`setVideoEnabled` state in iOS `MediaManager`, fixed strong `self` capture and diagnostic logging in `switchCamera`, and surfaced `publishData` failures as `PlatformException(code: 'PUBLISH_DATA_FAILED')` in `MethodChannelTwilioVideo`.
+
 ## 0.1.1
 
 * Updated repository, issue tracker, and author metadata URLs.

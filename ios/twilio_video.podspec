@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'twilio_video'
-  s.version          = '0.1.1'
+  s.version          = '0.1.2'
   s.summary          = 'Flutter plugin for Twilio Programmable Video.'
   s.description      = <<-DESC
 A Flutter plugin for Twilio Programmable Video supporting Android, iOS, and Web.

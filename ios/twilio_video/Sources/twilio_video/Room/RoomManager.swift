@@ -7,11 +7,104 @@ class RoomManager: NSObject {
 
     var currentRoom: Room?
     private var videoTrackRegistry: [String: VideoTrack] = [:]
+    private var trackObservers: [String: [UUID: (VideoTrack?) -> Void]] = [:]
+    private var dataTrackMetadata: [ObjectIdentifier: (participantSid: String, trackSid: String)] = [:]
 
     init(mediaManager: MediaManager, eventSink: @escaping ([String: Any?]) -> Void) {
         self.mediaManager = mediaManager
         self.eventSink = eventSink
         super.init()
+    }
+
+    private static func normalizedTrackKey(_ trackSid: String?) -> String {
+        guard let sid = trackSid, !sid.isEmpty, sid != "local" else {
+            return "local"
+        }
+        return sid
+    }
+
+    private static func parseAudioCodecs(_ raw: String?) -> [AudioCodec] {
+        guard let raw = raw else { return [] }
+        return raw.split(separator: ",").compactMap { token in
+            switch token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "opus": return OpusCodec()
+            case "isac": return IsacCodec()
+            case "pcma": return PcmaCodec()
+            case "pcmu": return PcmuCodec()
+            case "g722": return G722Codec()
+            default: return nil
+            }
+        }
+    }
+
+    private static func parseVideoCodecs(_ raw: String?) -> [VideoCodec] {
+        guard let raw = raw else { return [] }
+        return raw.split(separator: ",").compactMap { token in
+            switch token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "vp8": return Vp8Codec()
+            case "vp9": return Vp9Codec()
+            case "h264": return H264Codec()
+            default: return nil
+            }
+        }
+    }
+
+    @discardableResult
+    func addTrackObserver(trackSid: String?, handler: @escaping (VideoTrack?) -> Void) -> UUID {
+        let key = Self.normalizedTrackKey(trackSid)
+        let id = UUID()
+        let register = { [weak self] in
+            guard let self = self else { return }
+            var map = self.trackObservers[key] ?? [:]
+            map[id] = handler
+            self.trackObservers[key] = map
+            handler(self.getVideoTrack(trackSid: key))
+        }
+        if Thread.isMainThread {
+            register()
+        } else {
+            DispatchQueue.main.async(execute: register)
+        }
+        return id
+    }
+
+    func removeTrackObserver(trackSid: String?, id: UUID) {
+        let key = Self.normalizedTrackKey(trackSid)
+        let unregister = { [weak self] in
+            guard let self = self else { return }
+            self.trackObservers[key]?.removeValue(forKey: id)
+            if self.trackObservers[key]?.isEmpty == true {
+                self.trackObservers.removeValue(forKey: key)
+            }
+        }
+        if Thread.isMainThread {
+            unregister()
+        } else {
+            DispatchQueue.main.async(execute: unregister)
+        }
+    }
+
+    private func notifyTrackObservers(for key: String, track: VideoTrack?) {
+        let emit = { [weak self] in
+            guard let self = self, let observers = self.trackObservers[key] else { return }
+            for handler in observers.values {
+                handler(track)
+            }
+        }
+        if Thread.isMainThread {
+            emit()
+        } else {
+            DispatchQueue.main.async(execute: emit)
+        }
+    }
+
+    private func clearTrackState() {
+        let keysToNotify = Array(Set(videoTrackRegistry.keys).union(trackObservers.keys))
+        videoTrackRegistry.removeAll()
+        dataTrackMetadata.removeAll()
+        for key in keysToNotify {
+            notifyTrackObservers(for: key, track: nil)
+        }
     }
 
     func connect(
@@ -24,6 +117,8 @@ class RoomManager: NSObject {
         let enableData = options?["enableDataTracks"] as? Bool ?? true
         let enableDominantSpeaker = options?["enableDominantSpeaker"] as? Bool ?? true
         let enableNetworkQuality = options?["enableNetworkQuality"] as? Bool ?? true
+        let preferredAudioCodecs = Self.parseAudioCodecs(options?["audioCodecs"] as? String)
+        let preferredVideoCodecs = Self.parseVideoCodecs(options?["videoCodecs"] as? String)
 
         var audioTracks: [LocalAudioTrack] = []
         if enableAudio, let audioTrack = mediaManager.createLocalAudioTrack() {
@@ -34,6 +129,7 @@ class RoomManager: NSObject {
         if enableVideo, let videoTrack = mediaManager.createLocalVideoTrack() {
             videoTracks.append(videoTrack)
             videoTrackRegistry["local"] = videoTrack
+            notifyTrackObservers(for: "local", track: videoTrack)
         }
 
         var dataTracks: [LocalDataTrack] = []
@@ -48,6 +144,12 @@ class RoomManager: NSObject {
             builder.dataTracks = dataTracks
             builder.isDominantSpeakerEnabled = enableDominantSpeaker
             builder.isNetworkQualityEnabled = enableNetworkQuality
+            if !preferredAudioCodecs.isEmpty {
+                builder.preferredAudioCodecs = preferredAudioCodecs
+            }
+            if !preferredVideoCodecs.isEmpty {
+                builder.preferredVideoCodecs = preferredVideoCodecs
+            }
         }
 
         sendEvent(event: "roomConnecting", data: ["roomName": roomName])
@@ -74,7 +176,7 @@ class RoomManager: NSObject {
     func disconnect() {
         currentRoom?.disconnect()
         currentRoom = nil
-        videoTrackRegistry.removeAll()
+        clearTrackState()
     }
 
     func getVideoTrack(trackSid: String?) -> VideoTrack? {
@@ -85,8 +187,8 @@ class RoomManager: NSObject {
     }
 
     private func sendEvent(event: String, data: [String: Any?]) {
-        DispatchQueue.main.async {
-            self.eventSink(["event": event, "data": data])
+        DispatchQueue.main.async { [weak self] in
+            self?.eventSink(["event": event, "data": data])
         }
     }
 
@@ -95,10 +197,12 @@ class RoomManager: NSObject {
         for pub in participant.remoteVideoTracks {
             if pub.isTrackSubscribed, let track = pub.remoteTrack {
                 videoTrackRegistry[pub.trackSid] = track
+                notifyTrackObservers(for: pub.trackSid, track: track)
             }
         }
         for dataPub in participant.remoteDataTracks {
             if dataPub.isTrackSubscribed, let track = dataPub.remoteTrack {
+                dataTrackMetadata[ObjectIdentifier(track)] = (participant.sid, dataPub.trackSid)
                 track.delegate = self
             }
         }
@@ -216,6 +320,8 @@ extension RoomManager: RoomDelegate {
                 if let track = pub.localTrack {
                     videoTrackRegistry[pub.trackSid] = track
                     videoTrackRegistry["local"] = track
+                    notifyTrackObservers(for: pub.trackSid, track: track)
+                    notifyTrackObservers(for: "local", track: track)
                 }
             }
         }
@@ -229,7 +335,7 @@ extension RoomManager: RoomDelegate {
 
     func roomDidFailToConnect(room: Room, error: Error) {
         currentRoom = nil
-        videoTrackRegistry.removeAll()
+        clearTrackState()
         sendEvent(event: "roomConnectFailed", data: TwilioErrorMapper.toMap(error: error))
     }
 
@@ -248,7 +354,7 @@ extension RoomManager: RoomDelegate {
 
     func roomDidDisconnect(room: Room, error: Error?) {
         currentRoom = nil
-        videoTrackRegistry.removeAll()
+        clearTrackState()
         let nsError = error as NSError?
         sendEvent(event: "roomDisconnected", data: [
             "roomSid": room.sid,
@@ -265,6 +371,12 @@ extension RoomManager: RoomDelegate {
     func participantDidDisconnect(room: Room, participant: RemoteParticipant) {
         for pub in participant.remoteVideoTracks {
             videoTrackRegistry.removeValue(forKey: pub.trackSid)
+            notifyTrackObservers(for: pub.trackSid, track: nil)
+        }
+        for dataPub in participant.remoteDataTracks {
+            if let track = dataPub.remoteTrack {
+                dataTrackMetadata.removeValue(forKey: ObjectIdentifier(track))
+            }
         }
         sendEvent(event: "participantDisconnected", data: [
             "participantSid": participant.sid,
@@ -306,9 +418,10 @@ extension RoomManager: LocalParticipantDelegate {
 
     func localParticipantDidFailToPublishAudioTrack(participant: LocalParticipant, audioTrack: LocalAudioTrack, error: Error) {
         let nsError = error as NSError
-        sendEvent(event: "trackSubscriptionFailed", data: [
+        sendEvent(event: "trackPublicationFailed", data: [
             "participantSid": participant.sid,
-            "trackSid": audioTrack.name,
+            "trackName": audioTrack.name,
+            "trackType": "audio",
             "code": nsError.code,
             "message": nsError.localizedDescription
         ])
@@ -318,6 +431,8 @@ extension RoomManager: LocalParticipantDelegate {
         if let track = videoTrackPublication.localTrack {
             videoTrackRegistry[videoTrackPublication.trackSid] = track
             videoTrackRegistry["local"] = track
+            notifyTrackObservers(for: videoTrackPublication.trackSid, track: track)
+            notifyTrackObservers(for: "local", track: track)
         }
         sendEvent(event: "trackPublished", data: [
             "participantSid": participant.sid,
@@ -331,9 +446,10 @@ extension RoomManager: LocalParticipantDelegate {
 
     func localParticipantDidFailToPublishVideoTrack(participant: LocalParticipant, videoTrack: LocalVideoTrack, error: Error) {
         let nsError = error as NSError
-        sendEvent(event: "trackSubscriptionFailed", data: [
+        sendEvent(event: "trackPublicationFailed", data: [
             "participantSid": participant.sid,
-            "trackSid": videoTrack.name,
+            "trackName": videoTrack.name,
+            "trackType": "video",
             "code": nsError.code,
             "message": nsError.localizedDescription
         ])
@@ -352,9 +468,10 @@ extension RoomManager: LocalParticipantDelegate {
 
     func localParticipantDidFailToPublishDataTrack(participant: LocalParticipant, dataTrack: LocalDataTrack, error: Error) {
         let nsError = error as NSError
-        sendEvent(event: "trackSubscriptionFailed", data: [
+        sendEvent(event: "trackPublicationFailed", data: [
             "participantSid": participant.sid,
-            "trackSid": dataTrack.name,
+            "trackName": dataTrack.name,
+            "trackType": "data",
             "code": nsError.code,
             "message": nsError.localizedDescription
         ])
@@ -431,6 +548,7 @@ extension RoomManager: RemoteParticipantDelegate {
 
     func remoteParticipantDidUnpublishVideoTrack(participant: RemoteParticipant, publication: RemoteVideoTrackPublication) {
         videoTrackRegistry.removeValue(forKey: publication.trackSid)
+        notifyTrackObservers(for: publication.trackSid, track: nil)
         sendEvent(event: "trackUnpublished", data: [
             "participantSid": participant.sid,
             "trackSid": publication.trackSid,
@@ -440,6 +558,7 @@ extension RoomManager: RemoteParticipantDelegate {
 
     func didSubscribeToVideoTrack(videoTrack: RemoteVideoTrack, publication: RemoteVideoTrackPublication, participant: RemoteParticipant) {
         videoTrackRegistry[publication.trackSid] = videoTrack
+        notifyTrackObservers(for: publication.trackSid, track: videoTrack)
         sendEvent(event: "trackSubscribed", data: [
             "participantSid": participant.sid,
             "sid": publication.trackSid,
@@ -452,6 +571,7 @@ extension RoomManager: RemoteParticipantDelegate {
 
     func didUnsubscribeFromVideoTrack(videoTrack: RemoteVideoTrack, publication: RemoteVideoTrackPublication, participant: RemoteParticipant) {
         videoTrackRegistry.removeValue(forKey: publication.trackSid)
+        notifyTrackObservers(for: publication.trackSid, track: nil)
         sendEvent(event: "trackUnsubscribed", data: [
             "participantSid": participant.sid,
             "trackSid": publication.trackSid,
@@ -489,6 +609,7 @@ extension RoomManager: RemoteParticipantDelegate {
     }
 
     func didSubscribeToDataTrack(dataTrack: RemoteDataTrack, publication: RemoteDataTrackPublication, participant: RemoteParticipant) {
+        dataTrackMetadata[ObjectIdentifier(dataTrack)] = (participant.sid, publication.trackSid)
         dataTrack.delegate = self
         sendEvent(event: "trackSubscribed", data: [
             "participantSid": participant.sid,
@@ -501,6 +622,7 @@ extension RoomManager: RemoteParticipantDelegate {
     }
 
     func didUnsubscribeFromDataTrack(dataTrack: RemoteDataTrack, publication: RemoteDataTrackPublication, participant: RemoteParticipant) {
+        dataTrackMetadata.removeValue(forKey: ObjectIdentifier(dataTrack))
         sendEvent(event: "trackUnsubscribed", data: [
             "participantSid": participant.sid,
             "trackSid": publication.trackSid,
@@ -558,18 +680,20 @@ extension RoomManager: RemoteParticipantDelegate {
 extension RoomManager: RemoteDataTrackDelegate {
     func remoteDataTrackDidReceiveData(remoteDataTrack: RemoteDataTrack, message: Data) {
         if let str = String(data: message, encoding: .utf8) {
+            let metadata = dataTrackMetadata[ObjectIdentifier(remoteDataTrack)]
             sendEvent(event: "dataTrackMessage", data: [
-                "participantSid": "",
-                "trackSid": remoteDataTrack.name,
+                "participantSid": metadata?.participantSid ?? "",
+                "trackSid": metadata?.trackSid ?? remoteDataTrack.name,
                 "message": str
             ])
         }
     }
 
     func remoteDataTrackDidReceiveString(remoteDataTrack: RemoteDataTrack, message: String) {
+        let metadata = dataTrackMetadata[ObjectIdentifier(remoteDataTrack)]
         sendEvent(event: "dataTrackMessage", data: [
-            "participantSid": "",
-            "trackSid": remoteDataTrack.name,
+            "participantSid": metadata?.participantSid ?? "",
+            "trackSid": metadata?.trackSid ?? remoteDataTrack.name,
             "message": message
         ])
     }
