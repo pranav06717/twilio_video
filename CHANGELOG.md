@@ -1,3 +1,8 @@
+## 0.1.3
+
+* Fixed iOS compile error by removing `IsacCodec` (removed in `TwilioVideo 5.11.x`) from `RoomManager.swift`.
+* Fixed iOS compile error by calling `dataTrack.sendString(message)` instead of `dataTrack.send(message)` in `MediaManager.swift`.
+
 ## 0.1.2
 
 * Updated iOS microphone permission request to use `AVAudioApplication.requestRecordPermission` on iOS 17+ with fallback to `AVAudioSession` on iOS 15–16.

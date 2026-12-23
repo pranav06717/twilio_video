@@ -28,7 +28,6 @@ class RoomManager: NSObject {
         return raw.split(separator: ",").compactMap { token in
             switch token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
             case "opus": return OpusCodec()
-            case "isac": return IsacCodec()
             case "pcma": return PcmaCodec()
             case "pcmu": return PcmuCodec()
             case "g722": return G722Codec()
