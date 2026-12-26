@@ -1,3 +1,8 @@
+## 0.1.4
+
+* Fixed iOS compile error by switching `dataTrack.sendString(message)` back to `dataTrack.send(message)` (`NS_SWIFT_NAME(send(_:))` in `TwilioVideo 5.11.3`).
+* Fixed iOS compile error by coalescing optional `participant.sid ?? ""` when storing `dataTrackMetadata` in `RoomManager.swift`.
+
 ## 0.1.3
 
 * Fixed iOS compile error by removing `IsacCodec` (removed in `TwilioVideo 5.11.x`) from `RoomManager.swift`.

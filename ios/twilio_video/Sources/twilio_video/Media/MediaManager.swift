@@ -128,7 +128,7 @@ class MediaManager: NSObject {
         guard let dataTrack = localDataTrack else {
             return false
         }
-        dataTrack.sendString(message)
+        dataTrack.send(message)
         return true
     }
 

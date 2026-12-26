@@ -201,7 +201,7 @@ class RoomManager: NSObject {
         }
         for dataPub in participant.remoteDataTracks {
             if dataPub.isTrackSubscribed, let track = dataPub.remoteTrack {
-                dataTrackMetadata[ObjectIdentifier(track)] = (participant.sid, dataPub.trackSid)
+                dataTrackMetadata[ObjectIdentifier(track)] = (participant.sid ?? "", dataPub.trackSid)
                 track.delegate = self
             }
         }
@@ -608,7 +608,7 @@ extension RoomManager: RemoteParticipantDelegate {
     }
 
     func didSubscribeToDataTrack(dataTrack: RemoteDataTrack, publication: RemoteDataTrackPublication, participant: RemoteParticipant) {
-        dataTrackMetadata[ObjectIdentifier(dataTrack)] = (participant.sid, publication.trackSid)
+        dataTrackMetadata[ObjectIdentifier(dataTrack)] = (participant.sid ?? "", publication.trackSid)
         dataTrack.delegate = self
         sendEvent(event: "trackSubscribed", data: [
             "participantSid": participant.sid,
