@@ -1,3 +1,7 @@
+## 0.1.5
+
+* Updated `README.md` to mark iOS (`15.0+`) as supported and document installation and setup steps for Android, iOS (SwiftPM / CocoaPods), and Web.
+
 ## 0.1.4
 
 * Fixed iOS compile error by switching `dataTrack.sendString(message)` back to `dataTrack.send(message)` (`NS_SWIFT_NAME(send(_:))` in `TwilioVideo 5.11.3`).

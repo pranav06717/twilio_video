@@ -1,24 +1,42 @@
 # twilio_video
 
-A Flutter plugin for Twilio Programmable Video rooms, audio/video tracks, and native/web video rendering.
-
-> **Note:** iOS support (`TwilioVideo ~> 5.11.3`) is currently in **pre-release**.
+A Flutter plugin for Twilio Programmable Video rooms, audio/video tracks, and native/web video rendering across Android, iOS, and Web.
 
 ## Platform Support & Requirements
 
 | Platform | Status | Underlying SDK |
 | :--- | :--- | :--- |
 | Android (`minSdk 24`) | Supported | `com.twilio:video-android:7.10.4` |
+| iOS (`15.0+`) | Supported | `TwilioVideo 5.11.3` (SwiftPM / CocoaPods) |
 | Web | Supported | Twilio Video JS SDK `2.35.0` (loaded dynamically) |
-| iOS (`15.0+`) | Pre-release | `TwilioVideo ~> 5.11.3` |
+
+---
+
+## Installation & Platform Setup
+
+Add the plugin to your `pubspec.yaml`:
+
+```yaml
+dependencies:
+  twilio_video: ^0.1.5
+```
 
 ### Android
 
-The plugin declares `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `ACCESS_NETWORK_STATE`, `BLUETOOTH`, and `BLUETOOTH_CONNECT` in its manifest. Request runtime permissions with `TwilioVideo.requestPermissions()` before connecting.
+- Set `minSdk = 24` (or higher) and `compileSdk = 36` (with Java/Kotlin 17) in your app's `android/app/build.gradle(.kts)`.
+- The plugin automatically declares `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `ACCESS_NETWORK_STATE`, `BLUETOOTH`, and `BLUETOOTH_CONNECT` in its manifest.
+- Ensure `INTERNET` is declared in your app's `android/app/src/main/AndroidManifest.xml` for release builds:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+```
+
+- Request runtime camera and microphone permissions with `TwilioVideo.requestPermissions()` before calling `TwilioVideo.connect()`.
 
 ### iOS
 
-Add camera and microphone usage descriptions to your app's `ios/Runner/Info.plist`:
+- Minimum deployment target is **iOS 15.0**. Update `platform :ios, '15.0'` in `ios/Podfile` (if using CocoaPods) and your Runner target's deployment target in Xcode.
+- Add camera and microphone usage descriptions to your app's `ios/Runner/Info.plist`:
 
 ```xml
 <key>NSCameraUsageDescription</key>
@@ -27,9 +45,21 @@ Add camera and microphone usage descriptions to your app's `ios/Runner/Info.plis
 <string>Requires microphone access for audio calling.</string>
 ```
 
+- Works with either **Swift Package Manager** (`https://github.com/twilio/twilio-video-ios`, `from: "5.11.3"`) or **CocoaPods** (`TwilioVideo ~> 5.11.3`). To enable SwiftPM in Flutter:
+
+```bash
+flutter config --enable-swift-package-manager
+```
+
+> `5.11.3` is the final `TwilioVideo` release published to CocoaPods Trunk; future `6.x+` upgrades require SwiftPM.
+
+- Request permissions with `TwilioVideo.requestPermissions()` before connecting. (On iOS 17+, this uses `AVAudioApplication.requestRecordPermission`, falling back to `AVAudioSession` on iOS 15–16.)
+- **Simulator note:** iOS Simulator has no physical camera device, so `switchCamera()` returns `false`. Test camera capture and switching on a physical device.
+
 ### Web
 
-No manual `<script>` tag is required; `TwilioVideoWeb` dynamically loads Twilio Video JS SDK `2.35.0` on demand.
+- No manual `<script>` tag is required; `TwilioVideoWeb` dynamically loads Twilio Video JS SDK `2.35.0` on demand.
+- Serve your app over **HTTPS** (or `localhost` during development) so browsers allow camera and microphone access via `getUserMedia`.
 
 ---
 
@@ -77,7 +107,7 @@ final subscription = TwilioVideo.events.listen((event) {
 Key event types include:
 - **Room**: `RoomConnectingEvent`, `RoomConnectedEvent`, `RoomConnectFailedEvent`, `RoomReconnectingEvent`, `RoomReconnectedEvent`, `RoomDisconnectedEvent`
 - **Participants**: `ParticipantConnectedEvent`, `ParticipantDisconnectedEvent`, `ParticipantReconnectingEvent`, `ParticipantReconnectedEvent`, `DominantSpeakerChangedEvent`
-- **Tracks & Media**: `TrackPublishedEvent`, `TrackUnpublishedEvent`, `TrackSubscribedEvent`, `TrackUnsubscribedEvent`, `TrackSubscriptionFailedEvent`, `TrackEnabledEvent`, `TrackDisabledEvent`
+- **Tracks & Media**: `TrackPublishedEvent`, `TrackUnpublishedEvent`, `TrackSubscribedEvent`, `TrackUnsubscribedEvent`, `TrackSubscriptionFailedEvent`, `TrackPublicationFailedEvent`, `TrackEnabledEvent`, `TrackDisabledEvent`, `DataTrackMessageEvent`
 - **Network & Errors**: `NetworkQualityChangedEvent`, `TwilioErrorEvent`
 
 ### 3. Join or Initiate a Call — `TwilioVideo.connect()` & `TwilioConnectOptions`
